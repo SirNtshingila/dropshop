@@ -1,0 +1,312 @@
+// Dropshipper - Single-file React + Tailwind demo store
+// README (top of file):
+// - This is a self-contained React component you can paste into a Create React App / Vite project.
+// - Tailwind CSS must be configured in your project. If you don't have Tailwind yet, follow https://tailwindcss.com/docs/guides/create-react-app
+// - To run: create-react-app my-store && install Tailwind, then replace App.jsx with this file contents and run `npm start`.
+// - This demo includes: Home, Shop, Product Detail, Cart, Checkout mock (Stripe placeholder), About, Contact.
+// - Replace SAMPLE_PRODUCTS array with your product feed from AliExpress / Oberlo / DSers or API.
+// - For real payments, wire Stripe Checkout / Shopify integration in the Checkout component.
+
+import React, { useState, useEffect } from 'react';
+
+// ---------- SAMPLE DATA - replace with your real product feed ----------
+const SAMPLE_PRODUCTS = [
+  {
+    id: 'prod-001',
+    title: 'Wireless Earbuds Pro',
+    price: 29.99,
+    images: ['https://placehold.co/600x400?text=Earbuds+Pro'],
+    description: 'Comfortable noise-isolating wireless earbuds with long battery life.',
+    tags: ['electronics', 'audio']
+  },
+  {
+    id: 'prod-002',
+    title: 'Minimalist Leather Wallet',
+    price: 19.5,
+    images: ['https://placehold.co/600x400?text=Wallet'],
+    description: 'Slim leather wallet with RFID protection.',
+    tags: ['fashion', 'accessories']
+  },
+  {
+    id: 'prod-003',
+    title: 'LED Desk Lamp',
+    price: 24.0,
+    images: ['https://placehold.co/600x400?text=Desk+Lamp'],
+    description: 'Adjustable LED lamp with touch controls and USB charging.',
+    tags: ['home', 'lighting']
+  }
+];
+
+// ---------- Helper utilities ----------
+const currency = (n) => `R ${n.toFixed(2)}`; // default R for South African rand. Change as needed.
+
+// ---------- Main App ----------
+export default function App() {
+  const [view, setView] = useState('home'); // home | shop | product | cart | checkout | about | contact
+  const [products, setProducts] = useState(SAMPLE_PRODUCTS);
+  const [selected, setSelected] = useState(null);
+  const [cart, setCart] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('cart')) || []; } catch { return []; }
+  });
+
+  useEffect(() => { localStorage.setItem('cart', JSON.stringify(cart)); }, [cart]);
+
+  const addToCart = (product, qty = 1) => {
+    setCart((c) => {
+      const found = c.find(i => i.id === product.id);
+      if (found) return c.map(i => i.id === product.id ? {...i, qty: i.qty + qty} : i);
+      return [...c, {...product, qty}];
+    });
+  };
+
+  const updateQty = (id, qty) => setCart(c => c.map(i => i.id === id ? {...i, qty: Math.max(1, qty)} : i));
+  const removeFromCart = (id) => setCart(c => c.filter(i => i.id !== id));
+  const cartTotal = () => cart.reduce((s,i) => s + i.price * i.qty, 0);
+
+  // Simple search / filter
+  const [query, setQuery] = useState('');
+  const filtered = products.filter(p => p.title.toLowerCase().includes(query.toLowerCase()) || p.tags.join(' ').includes(query.toLowerCase()));
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      <Header onNavigate={(v) => { setView(v); setSelected(null); }} cartCount={cart.length} onSearch={(q)=>{setQuery(q); setView('shop');}} />
+
+      <main className="max-w-6xl mx-auto p-6">
+        {view === 'home' && (
+          <Home onShop={()=>setView('shop')} featured={products.slice(0,2)} onOpen={(p)=>{ setSelected(p); setView('product'); }} />
+        )}
+
+        {view === 'shop' && (
+          <Shop products={filtered} onOpen={(p)=>{ setSelected(p); setView('product'); }} addToCart={addToCart} query={query} setQuery={setQuery} />
+        )}
+
+        {view === 'product' && selected && (
+          <ProductDetail product={selected} addToCart={addToCart} goBack={()=>setView('shop')} />
+        )}
+
+        {view === 'cart' && (
+          <Cart cart={cart} updateQty={updateQty} removeFromCart={removeFromCart} proceed={()=>setView('checkout')} />
+        )}
+
+        {view === 'checkout' && (
+          <Checkout cart={cart} total={cartTotal()} onSuccess={() => { setCart([]); setView('home'); alert('Order placed (demo). Replace with Stripe/Shopify!).'); }} onBack={()=>setView('cart')} />
+        )}
+
+        {view === 'about' && <About />}
+        {view === 'contact' && <Contact />}
+      </main>
+
+      <Footer onNavigate={(v)=>setView(v)} />
+    </div>
+  );
+}
+
+// ---------- Components ----------
+function Header({ onNavigate, cartCount, onSearch }){
+  const [s, setS] = useState('');
+  return (
+    <header className="bg-white shadow-sm">
+      <div className="max-w-6xl mx-auto flex items-center justify-between p-4">
+        <div className="flex items-center gap-4">
+          <div className="text-xl font-bold cursor-pointer" onClick={()=>onNavigate('home')}>Dropshipper</div>
+          <nav className="hidden md:flex gap-3 text-sm text-gray-600">
+            <button onClick={()=>onNavigate('shop')} className="py-2">Shop</button>
+            <button onClick={()=>onNavigate('about')} className="py-2">About</button>
+            <button onClick={()=>onNavigate('contact')} className="py-2">Contact</button>
+          </nav>
+        </div>
+
+        <div className="flex-1 px-4">
+          <div className="max-w-md mx-auto">
+            <input value={s} onChange={(e)=>{setS(e.target.value);}} onKeyDown={(e)=>{ if(e.key==='Enter'){ onSearch(s); }}} placeholder="Search products..." className="w-full rounded-lg border p-2 text-sm" />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button onClick={()=>onNavigate('cart')} className="relative">
+            Cart
+            {cartCount > 0 && <span className="absolute -right-3 -top-2 bg-red-500 text-white rounded-full px-2 text-xs">{cartCount}</span>}
+          </button>
+          <button onClick={()=>onNavigate('shop')} className="bg-blue-600 text-white px-3 py-2 rounded-md text-sm">Shop Now</button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Home({ onShop, featured, onOpen }){
+  return (
+    <section>
+      <div className="grid md:grid-cols-2 gap-6 items-center">
+        <div>
+          <h1 className="text-4xl font-extrabold">Smart finds. Fast shipping.</h1>
+          <p className="mt-4 text-gray-700">Curated products sourced for quality and value. Start browsing our collection.</p>
+          <div className="mt-6">
+            <button onClick={onShop} className="bg-black text-white px-4 py-2 rounded-md">Shop the collection</button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {featured.map(p => (
+            <div key={p.id} className="bg-white p-3 rounded shadow-sm cursor-pointer" onClick={()=>onOpen(p)}>
+              <img src={p.images[0]} alt="" className="w-full h-36 object-cover rounded" />
+              <div className="mt-2 font-semibold">{p.title}</div>
+              <div className="text-sm text-gray-600">{currency(p.price)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Shop({ products, onOpen, addToCart, query, setQuery }){
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-2xl font-bold">Shop</h2>
+        <div className="text-sm text-gray-600">{products.length} products</div>
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        {products.map(p => (
+          <div key={p.id} className="bg-white p-4 rounded shadow-sm flex flex-col">
+            <img src={p.images[0]} alt="" className="w-full h-40 object-cover rounded" />
+            <div className="mt-3 flex-1">
+              <div className="font-semibold">{p.title}</div>
+              <div className="text-sm text-gray-600 mt-1">{p.description}</div>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              <div className="font-bold">{currency(p.price)}</div>
+              <div className="flex gap-2">
+                <button onClick={()=>onOpen(p)} className="text-sm underline">View</button>
+                <button onClick={()=>addToCart(p,1)} className="bg-green-600 text-white px-3 py-1 rounded text-sm">Add</button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ProductDetail({ product, addToCart, goBack }){
+  const [qty, setQty] = useState(1);
+  return (
+    <div className="bg-white p-6 rounded shadow-sm">
+      <button onClick={goBack} className="text-sm text-blue-600 underline">← Back to shop</button>
+      <div className="grid md:grid-cols-2 gap-6 mt-4">
+        <div>
+          <img src={product.images[0]} alt="" className="w-full h-80 object-cover rounded" />
+        </div>
+        <div>
+          <h3 className="text-2xl font-bold">{product.title}</h3>
+          <div className="text-xl mt-2 font-semibold">{currency(product.price)}</div>
+          <p className="mt-4 text-gray-700">{product.description}</p>
+          <div className="mt-4 flex items-center gap-2">
+            <input type="number" value={qty} min={1} onChange={(e)=>setQty(Number(e.target.value))} className="w-20 p-2 border rounded" />
+            <button onClick={()=>addToCart(product, qty)} className="bg-blue-600 text-white px-4 py-2 rounded">Add to cart</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Cart({ cart, updateQty, removeFromCart, proceed }){
+  const subtotal = cart.reduce((s,i)=>s + i.price * i.qty, 0);
+  return (
+    <div className="bg-white p-6 rounded shadow-sm">
+      <h2 className="text-2xl font-bold">Your Cart</h2>
+      {cart.length === 0 && <div className="mt-4 text-gray-600">Your cart is empty.</div>}
+      <div className="mt-4 space-y-4">
+        {cart.map(item => (
+          <div key={item.id} className="flex items-center gap-4">
+            <img src={item.images?.[0]} alt="" className="w-24 h-24 object-cover rounded" />
+            <div className="flex-1">
+              <div className="font-semibold">{item.title}</div>
+              <div className="text-sm text-gray-600">{currency(item.price)}</div>
+              <div className="mt-2 flex items-center gap-2">
+                <input type="number" value={item.qty} min={1} onChange={(e)=>updateQty(item.id, Number(e.target.value))} className="w-20 p-1 border rounded" />
+                <button onClick={()=>removeFromCart(item.id)} className="text-sm text-red-600 underline">Remove</button>
+              </div>
+            </div>
+            <div className="font-semibold">{currency(item.price * item.qty)}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 flex justify-between items-center">
+        <div className="text-lg">Subtotal: <span className="font-bold">{currency(subtotal)}</span></div>
+        <div>
+          <button onClick={proceed} className="bg-black text-white px-4 py-2 rounded">Proceed to checkout</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Checkout({ cart, total, onSuccess, onBack }){
+  const [loading, setLoading] = useState(false);
+  const [details, setDetails] = useState({ name:'', email:'', address:'' });
+  const handlePlace = async () => {
+    // Demo: Replace this block with real Stripe Checkout or Shopify checkout flow.
+    if(!details.email || !details.address){ alert('Please fill name, email and shipping address'); return; }
+    setLoading(true);
+    setTimeout(()=>{ setLoading(false); onSuccess(); }, 1000);
+  };
+  return (
+    <div className="bg-white p-6 rounded shadow-sm max-w-2xl">
+      <button onClick={onBack} className="text-sm text-blue-600 underline">← Back to cart</button>
+      <h2 className="text-2xl font-bold mt-4">Checkout</h2>
+      <div className="mt-4 grid grid-cols-1 gap-3">
+        <input placeholder="Full name" value={details.name} onChange={(e)=>setDetails(d=>({...d,name:e.target.value}))} className="p-2 border rounded" />
+        <input placeholder="Email" value={details.email} onChange={(e)=>setDetails(d=>({...d,email:e.target.value}))} className="p-2 border rounded" />
+        <textarea placeholder="Shipping address" value={details.address} onChange={(e)=>setDetails(d=>({...d,address:e.target.value}))} className="p-2 border rounded" />
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 font-semibold">Order summary</div>
+        <div className="text-gray-700">{cart.length} items — Total: <span className="font-bold">{currency(total)}</span></div>
+      </div>
+
+      <div className="mt-6 flex gap-3">
+        <button onClick={handlePlace} disabled={loading} className="bg-green-600 text-white px-4 py-2 rounded">{loading ? 'Placing order...' : 'Place order (Demo)'}</button>
+        <div className="text-sm text-gray-600 self-center">For real payments: integrate Stripe or redirect to Shopify Checkout.</div>
+      </div>
+    </div>
+  );
+}
+
+function About(){
+  return (
+    <div className="bg-white p-6 rounded shadow-sm">
+      <h2 className="text-2xl font-bold">About us</h2>
+      <p className="mt-3 text-gray-700">We curate high-quality products and fulfill orders directly from suppliers. This demo store is built for dropshippers—replace the product feed and connect a supplier integration (DSers, Spocket, CJdropshipping) to go live.</p>
+    </div>
+  );
+}
+
+function Contact(){
+  return (
+    <div className="bg-white p-6 rounded shadow-sm">
+      <h2 className="text-2xl font-bold">Contact</h2>
+      <p className="mt-3 text-gray-700">Email: support@yourstore.example</p>
+    </div>
+  );
+}
+
+function Footer({ onNavigate }){
+  return (
+    <footer className="mt-12 bg-white border-t">
+      <div className="max-w-6xl mx-auto p-6 flex items-center justify-between text-sm text-gray-600">
+        <div>© {new Date().getFullYear()} Dropshipper</div>
+        <div className="flex gap-4">
+          <button onClick={()=>onNavigate('about')}>About</button>
+          <button onClick={()=>onNavigate('contact')}>Contact</button>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+// ---------- End of file ----------
